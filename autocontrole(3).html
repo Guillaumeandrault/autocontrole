@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Autocontrôle Magasin</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy:       #000856;
+    --navy-light: #e8eaf6;
+    --navy-mid:   #3340a0;
+    --black:      #0a0a0a;
+    --white:      #ffffff;
+    --gray-50:    #f8f8f8;
+    --gray-100:   #f0f0f0;
+    --gray-200:   #e0e0e0;
+    --gray-300:   #cccccc;
+    --gray-400:   #a0a0a0;
+    --gray-600:   #666666;
+    --border:     1px solid var(--gray-200);
+    --radius:     6px;
+
+    /* Section colours */
+    --c-open:    #22a05a;   /* green  – Ouverture */
+    --c-open-bg: #eaf7f0;
+    --c-jour:    #d4930a;   /* amber  – Journée   */
+    --c-jour-bg: #fdf5e0;
+    --c-ferm:    #cc3333;   /* red    – Fermeture */
+    --c-ferm-bg: #fdeaea;
+    --c-mngr:    #1a5fc8;   /* blue   – Manager   */
+    --c-mngr-bg: #e6effc;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--gray-50); color: var(--black); font-size: 14px; min-height: 100vh; }
+
+  /* ── HEADER ── */
+  header {
+    background: var(--navy);
+    color: var(--white);
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-left { display: flex; align-items: center; gap: 16px; }
+  header h1 { font-size: 14px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+  .week-label { font-family: 'DM Mono', monospace; font-size: 12px; opacity: 0.55; border-left: 1px solid rgba(255,255,255,0.2); padding-left: 16px; }
+  .header-right { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    padding: 6px 13px; border-radius: var(--radius);
+    border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.1);
+    color: var(--white); font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: background 0.15s; display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .btn:hover { background: rgba(255,255,255,0.2); }
+  .btn-reset { border-color: rgba(255,120,120,0.35); background: rgba(255,80,80,0.1); }
+  .btn-reset:hover { background: rgba(255,80,80,0.22); }
+
+  /* ── CONFIRM TOAST ── */
+  .confirm-overlay {
+    display: none;
+    position: fixed; inset: 0; z-index: 999;
+    background: rgba(0,0,0,0.35);
+    align-items: center; justify-content: center;
+  }
+  .confirm-overlay.visible { display: flex; }
+  .confirm-box {
+    background: var(--white);
+    border-radius: 12px;
+    padding: 24px 28px;
+    max-width: 340px;
+    width: 90%;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+    text-align: center;
+  }
+  .confirm-box p { font-size: 14px; color: var(--black); margin-bottom: 18px; line-height: 1.5; }
+  .confirm-box strong { color: var(--navy); }
+  .confirm-actions { display: flex; gap: 10px; justify-content: center; }
+  .confirm-yes {
+    padding: 8px 20px; border-radius: var(--radius); border: none;
+    background: #cc3333; color: white; font-family: 'DM Sans', sans-serif;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .confirm-yes:hover { background: #aa2222; }
+  .confirm-no {
+    padding: 8px 20px; border-radius: var(--radius);
+    border: 1px solid var(--gray-200); background: var(--white);
+    color: var(--gray-600); font-family: 'DM Sans', sans-serif;
+    font-size: 13px; cursor: pointer;
+  }
+  .confirm-no:hover { background: var(--gray-50); }
+
+  /* ── WEEK BAR ── */
+  .week-bar { background: var(--white); border-bottom: var(--border); padding: 0 2rem; display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; }
+  .week-bar::-webkit-scrollbar { display: none; }
+  .day-tab { padding: 12px 16px; font-size: 13px; font-weight: 500; color: var(--gray-600); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; transition: all 0.15s; user-select: none; display: flex; align-items: center; gap: 7px; }
+  .day-tab:hover { color: var(--navy); }
+  .day-tab.active { color: var(--navy); border-bottom-color: var(--navy); }
+  .day-tab .progress-pill { font-family: 'DM Mono', monospace; font-size: 11px; background: var(--gray-100); color: var(--gray-600); padding: 1px 6px; border-radius: 20px; }
+  .day-tab.active .progress-pill { background: var(--navy-light); color: var(--navy); }
+  .day-tab.done .progress-pill { background: var(--navy); color: var(--white); }
+
+  /* ── MAIN ── */
+  main { max-width: 860px; margin: 0 auto; padding: 1.75rem 1.5rem 4rem; }
+
+  /* ── GLOBAL PROGRESS CARD ── */
+  .global-progress-card {
+    background: var(--white);
+    border: var(--border);
+    border-radius: 10px;
+    padding: 16px 18px 14px;
+    margin-bottom: 1.25rem;
+  }
+  .gp-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--gray-400);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .gp-pct { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--black); font-weight: 500; }
+
+  /* Multi-colour stacked bar */
+  .multibar {
+    height: 10px;
+    background: var(--gray-100);
+    border-radius: 99px;
+    overflow: hidden;
+    display: flex;
+    margin-bottom: 12px;
+  }
+  .multibar-seg {
+    height: 100%;
+    transition: width 0.35s ease;
+    min-width: 0;
+  }
+  .seg-open { background: var(--c-open); }
+  .seg-jour { background: var(--c-jour); }
+  .seg-ferm { background: var(--c-ferm); }
+  .seg-mngr { background: var(--c-mngr); }
+
+  /* Legend row */
+  .gp-legend {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--gray-600);
+  }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .dot-open { background: var(--c-open); }
+  .dot-jour { background: var(--c-jour); }
+  .dot-ferm { background: var(--c-ferm); }
+  .dot-mngr { background: var(--c-mngr); }
+  .legend-count { font-family: 'DM Mono', monospace; font-size: 11px; }
+
+  /* ── SECTION CARD ── */
+  .section-card { background: var(--white); border: var(--border); border-radius: 10px; margin-bottom: 0.875rem; overflow: hidden; }
+
+  .section-header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; cursor: pointer; user-select: none; transition: background 0.12s; }
+  .section-header:hover { background: var(--gray-50); }
+
+  .section-stripe { width: 3px; height: 20px; border-radius: 2px; flex-shrink: 0; }
+  .stripe-open { background: var(--c-open); }
+  .stripe-jour { background: var(--c-jour); }
+  .stripe-ferm { background: var(--c-ferm); }
+  .stripe-mngr { background: var(--c-mngr); }
+
+  .section-emoji { font-size: 15px; flex-shrink: 0; }
+  .section-title { font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--black); flex: 1; }
+  .section-qui { font-weight: 300; opacity: 0.4; font-size: 11px; letter-spacing: 0.04em; margin-left: 4px; }
+
+  .section-meta { display: flex; align-items: center; gap: 10px; }
+
+  /* Per-section mini progress */
+  .section-minibar-wrap { width: 60px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .section-minibar { width: 60px; height: 4px; background: var(--gray-100); border-radius: 99px; overflow: hidden; }
+  .section-minibar-fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; }
+  .fill-open { background: var(--c-open); }
+  .fill-jour { background: var(--c-jour); }
+  .fill-ferm { background: var(--c-ferm); }
+  .fill-mngr { background: var(--c-mngr); }
+
+  .section-progress { font-family: 'DM Mono', monospace; font-size: 11.5px; color: var(--gray-400); }
+  .section-progress.complete { font-weight: 600; }
+  .complete-open { color: var(--c-open); }
+  .complete-jour { color: var(--c-jour); }
+  .complete-ferm { color: var(--c-ferm); }
+  .complete-mngr { color: var(--c-mngr); }
+
+  .collapse-arrow { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; transition: transform 0.22s ease; flex-shrink: 0; }
+  .collapse-arrow svg { width: 13px; height: 13px; stroke: var(--gray-400); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .section-card.collapsed .collapse-arrow { transform: rotate(-90deg); }
+
+  /* ── TASKS BODY ── */
+  .section-body { overflow: hidden; transition: max-height 0.28s ease, opacity 0.2s ease; max-height: 3000px; opacity: 1; }
+  .section-card.collapsed .section-body { max-height: 0; opacity: 0; }
+  .section-divider { height: 1px; background: var(--gray-100); }
+
+  /* ── TASK ROW ── */
+  .task-row { display: flex; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--gray-50); gap: 12px; transition: background 0.1s; }
+  .task-row:last-child { border-bottom: none; }
+  .task-row:hover { background: var(--gray-50); }
+  .task-label { flex: 1; font-size: 13.5px; color: var(--black); line-height: 1.45; transition: color 0.15s; }
+  .task-row.checked .task-label { color: var(--gray-400); text-decoration: line-through; text-decoration-color: var(--gray-200); }
+
+  /* ── CHECKBOX ── */
+  .checkbox-wrap { width: 20px; height: 20px; flex-shrink: 0; position: relative; }
+  .checkbox-wrap input[type=checkbox] { appearance: none; width: 20px; height: 20px; border: 1.5px solid var(--gray-300); border-radius: 4px; cursor: pointer; transition: all 0.15s; background: var(--white); }
+  .checkbox-wrap input[type=checkbox]:hover { border-color: var(--navy); }
+
+  /* coloured checkbox per section */
+  .cb-open input:checked { background: var(--c-open); border-color: var(--c-open); }
+  .cb-jour input:checked { background: var(--c-jour); border-color: var(--c-jour); }
+  .cb-ferm input:checked { background: var(--c-ferm); border-color: var(--c-ferm); }
+  .cb-mngr input:checked { background: var(--c-mngr); border-color: var(--c-mngr); }
+
+  .checkbox-wrap input[type=checkbox]:checked::after { content: ''; position: absolute; top: 3px; left: 6px; width: 5px; height: 9px; border: 2px solid var(--white); border-top: none; border-left: none; transform: rotate(45deg); }
+
+  /* ── INITIALS ── */
+  .initials-input { width: 42px; height: 26px; text-align: center; font-family: 'DM Mono', monospace; font-size: 12px; text-transform: uppercase; border: 1px solid var(--gray-200); border-radius: 4px; background: var(--gray-50); color: var(--black); outline: none; transition: border 0.15s; flex-shrink: 0; }
+  .initials-input:focus { border-color: var(--navy-mid); background: var(--white); }
+
+  /* ── PRINT ── */
+  @media print {
+    header, .week-bar { display: none !important; }
+    body { background: white; font-size: 12px; }
+    main { padding: 0; max-width: 100%; }
+    .section-card { break-inside: avoid; border: 1px solid #ddd; margin-bottom: 0.6rem; }
+    .section-card.collapsed .section-body { max-height: 3000px !important; opacity: 1 !important; }
+    .collapse-arrow { display: none; }
+    .task-row { padding: 6px 12px; }
+    .initials-input { border: 1px solid #ccc; background: #fff; width: 36px; }
+    .checkbox-wrap input[type=checkbox] { width: 16px; height: 16px; }
+    .print-header { display: flex !important; justify-content: space-between; align-items: flex-start; padding-bottom: 12px; border-bottom: 2px solid #000856; margin-bottom: 14px; }
+    .print-header h1 { font-size: 16px; color: #000856; font-weight: 700; }
+    .print-header .info { font-family: monospace; font-size: 11px; color: #666; text-align: right; }
+  }
+  .print-header { display: none; }
+
+  /* ── TABLET ── */
+  @media (max-width: 780px) {
+    .week-label { display: none; }
+    main { padding: 1.25rem 1rem 4rem; }
+  }
+
+  /* ── MOBILE ── */
+  @media (max-width: 520px) {
+    header { padding: 0 0.75rem; height: 52px; }
+    header h1 { font-size: 12px; letter-spacing: 0.06em; }
+    .header-right { gap: 6px; }
+    .btn { padding: 0; width: 36px; height: 36px; border-radius: 8px; justify-content: center; gap: 0; }
+    .btn .btn-text { display: none; }
+    .btn .btn-icon { font-size: 16px; line-height: 1; }
+    main { padding: 0.875rem 0.75rem 5rem; }
+    .week-bar { padding: 0 0.25rem; }
+    .day-tab { padding: 10px 8px; font-size: 12px; gap: 4px; }
+    .day-tab .progress-pill { font-size: 10px; padding: 1px 5px; }
+    .gp-legend { gap: 8px; }
+    .legend-item { font-size: 11px; }
+    .task-row { padding: 12px 12px; gap: 10px; }
+    .checkbox-wrap { width: 24px; height: 24px; }
+    .checkbox-wrap input[type=checkbox] { width: 24px; height: 24px; }
+    .checkbox-wrap input[type=checkbox]:checked::after { top: 4px; left: 8px; width: 6px; height: 11px; }
+    .task-label { font-size: 13px; }
+    .initials-input { display: none; }
+    .section-minibar-wrap { width: 40px; }
+    .section-minibar { width: 40px; }
+    .section-header { padding: 12px 12px; }
+  }
+
+  /* ── VERY SMALL ── */
+  @media (max-width: 360px) {
+    .day-tab { padding: 10px 6px; font-size: 11px; }
+    .day-tab .progress-pill { display: none; }
+    header h1 { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="print-header">
+  <div><h1>Autocontrôle Magasin</h1><div class="info" id="print-day-info"></div></div>
+  <div class="info" id="print-date"></div>
+</div>
+
+<header>
+  <div class="header-left">
+    <h1>Autocontrôle</h1>
+    <span class="week-label" id="week-label"></span>
+  </div>
+  <div class="header-right">
+    <button class="btn" onclick="toggleAllSections()">
+      <span class="btn-icon" id="collapse-btn-icon">⊟</span>
+      <span class="btn-text" id="collapse-btn-label">Tout replier</span>
+    </button>
+    <button class="btn" onclick="window.print()">
+      <span class="btn-icon">🖨</span>
+      <span class="btn-text">Imprimer</span>
+    </button>
+    <button class="btn btn-reset" onclick="resetDay()">
+      <span class="btn-icon">↺</span>
+      <span class="btn-text">Réinitialiser</span>
+    </button>
+  </div>
+</header>
+
+<nav class="week-bar" id="week-bar"></nav>
+
+<div class="confirm-overlay" id="confirm-overlay">
+  <div class="confirm-box">
+    <p>Réinitialiser toutes les cases de<br><strong id="confirm-day-name"></strong> ?<br><span style="font-size:12px;color:var(--gray-400)">Les initiales seront aussi effacées.</span></p>
+    <div class="confirm-actions">
+      <button class="confirm-no" onclick="closeConfirm()">Annuler</button>
+      <button class="confirm-yes" onclick="doReset()">Réinitialiser</button>
+    </div>
+  </div>
+</div>
+
+<main>
+  <div class="global-progress-card" id="global-progress-card">
+    <div class="gp-label">
+      <span>Progression journée</span>
+      <span class="gp-pct" id="gp-pct">0%</span>
+    </div>
+    <div class="multibar" id="multibar">
+      <div class="multibar-seg seg-open" id="seg-open" style="width:0%"></div>
+      <div class="multibar-seg seg-jour" id="seg-jour" style="width:0%"></div>
+      <div class="multibar-seg seg-ferm" id="seg-ferm" style="width:0%"></div>
+      <div class="multibar-seg seg-mngr" id="seg-mngr" style="width:0%"></div>
+    </div>
+    <div class="gp-legend">
+      <div class="legend-item"><div class="legend-dot dot-open"></div>Ouverture <span class="legend-count" id="leg-open">0/0</span></div>
+      <div class="legend-item"><div class="legend-dot dot-jour"></div>Journée <span class="legend-count" id="leg-jour">0/0</span></div>
+      <div class="legend-item"><div class="legend-dot dot-ferm"></div>Fermeture <span class="legend-count" id="leg-ferm">0/0</span></div>
+      <div class="legend-item"><div class="legend-dot dot-mngr"></div>Manager <span class="legend-count" id="leg-mngr">0/0</span></div>
+    </div>
+  </div>
+  <div id="checklist"></div>
+</main>
+
+<script>
+const TASKS = [
+  {
+    section: "Ouverture", key: "open", stripe: "stripe-open", cbClass: "cb-open",
+    fillClass: "fill-open", completeClass: "complete-open", emoji: "🌅", qui: "Tous",
+    items: [
+      "Allumer les lumières",
+      "Allumer les lumières des 2 réfrigérateurs à bouteille",
+      "Ouvrir rideau de fer de la porte de secours",
+      "Se mettre en tenue",
+      "Contrôler et noter les températures des bacs, vitrines, vrac et chambre froide",
+      "Vérifier les niveaux de batterie des zebras et tablettes",
+      "Ouvrir les apps de livraison (Uber, Deliveroo)",
+      "Compter et enregistrer le coffre sur Backstore",
+      "Installer les caisses",
+      "Compter et ouvrir une caisse",
+      "Ouvrir le magasin",
+      "Nettoyer le magasin (sol, dessus de bac, vider poubelles, WC)",
+      "Noter le nettoyage",
+      "Passer le vrac",
+    ]
+  },
+  {
+    section: "Journée", key: "jour", stripe: "stripe-jour", cbClass: "cb-jour",
+    fillClass: "fill-jour", completeClass: "complete-jour", emoji: "☀️", qui: "Tous",
+    items: [
+      "Prendre la température de livraison",
+      "Noter la température de livraison",
+      "Vérifier Click & Collect",
+      "Nettoyer un bac en suivant l'ordre",
+      "Faire un réassort",
+      "Contrôler les DDM",
+      "Laver le micro-ondes",
+      "Nettoyer la housse chariot",
+      "Sortir la poubelle grise",
+      "Si livraison : avancer les rolls cartons et rolls à rolls devant",
+      "Vérifier les niveaux de batterie des zebras et tablettes",
+    ]
+  },
+  {
+    section: "Fermeture", key: "ferm", stripe: "stripe-ferm", cbClass: "cb-ferm",
+    fillClass: "fill-ferm", completeClass: "complete-ferm", emoji: "🌙", qui: "Tous",
+    items: [
+      "Effectuer prélèvement et enregistrer sur Backstore",
+      "Décompte caisse et mise au coffre",
+      "Contrôler les températures des bacs, vitrines, vrac et chambre froide",
+      "Valider ma journée sur For You",
+      "Éteindre les lumières du bureau, vestiaire et réserve",
+      "Fermer la porte du bureau et de la réserve",
+      "Éteindre les lumières des 2 réfrigérateurs à bouteille",
+      "Éteindre les lumières",
+      "Fermer rideau de fer de la porte de secours",
+      "Activer l'alarme",
+      "Fermer les portes du magasin",
+      "Laisser la clef dans la boite aux lettres",
+    ]
+  },
+  {
+    section: "Manager", key: "mngr", stripe: "stripe-mngr", cbClass: "cb-mngr",
+    fillClass: "fill-mngr", completeClass: "complete-mngr", emoji: "📋", qui: "Manager",
+    items: [
+      "Traiter les emails",
+      "Aller chercher et poster le courrier",
+      "Passer la commande de sec",
+      "Passer la commande Stacy",
+      "Passer la commande de surgelé",
+      "Gestion des pauses",
+      "Contrôler les prix en magasin",
+      "Vérifier Wizzville",
+      "Afficher bon info",
+      "Afficher planning S+2",
+      "Valider planning S-1",
+      "Préparer retour",
+      "Audit Qualisens",
+      "Pencarter et nouveautés",
+      "Valider dotation animation",
+      "Contrôler livraison animation",
+      "Préparer squelette",
+      "Installer affiches et flyer animation",
+    ]
+  }
+];
+
+const DAYS = ["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+let currentDay = 0;
+let state = {};
+let collapsed = [false, false, false, false];
+let allCollapsed = false;
+
+function storageKey() { return 'autocontrole_v3'; }
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(storageKey());
+    if (raw) {
+      const saved = JSON.parse(raw);
+      state = saved.state || {};
+      collapsed = saved.collapsed || [false,false,false,false];
+    }
+  } catch(e) {}
+  DAYS.forEach((_, d) => {
+    if (!state[d]) state[d] = {};
+    TASKS.forEach((_, s) => {
+      if (!state[d][s]) state[d][s] = {};
+      TASKS[s].items.forEach((_, t) => {
+        if (!state[d][s][t]) state[d][s][t] = { checked: false, initials: '' };
+      });
+    });
+  });
+}
+
+function saveState() {
+  localStorage.setItem(storageKey(), JSON.stringify({ state, collapsed }));
+}
+
+function getWeekLabel() {
+  const now = new Date(), d = now.getDay();
+  const mon = new Date(now); mon.setDate(now.getDate() - (d === 0 ? 6 : d - 1));
+  const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+  const fmt = x => x.toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit' });
+  return `Semaine du ${fmt(mon)} au ${fmt(sun)}`;
+}
+
+function getCurrentDayIndex() { const d = new Date().getDay(); return d === 0 ? 6 : d - 1; }
+
+function getSectionProgress(day, s) {
+  const total = TASKS[s].items.length;
+  const done = TASKS[s].items.filter((_, t) => state[day][s][t].checked).length;
+  return { total, done };
+}
+
+function getDayProgress(day) {
+  let total = 0, done = 0;
+  TASKS.forEach((_, s) => { const p = getSectionProgress(day, s); total += p.total; done += p.done; });
+  return { total, done };
+}
+
+/* ── RENDER GLOBAL MULTI-BAR ── */
+function renderGlobalProgress() {
+  const dayTotal = TASKS.reduce((a, _, s) => a + TASKS[s].items.length, 0);
+  let totalDone = 0;
+
+  TASKS.forEach((sec, s) => {
+    const { total, done } = getSectionProgress(currentDay, s);
+    totalDone += done;
+    const pct = dayTotal ? (done / dayTotal * 100) : 0;
+    const seg = document.getElementById('seg-' + sec.key);
+    if (seg) seg.style.width = pct.toFixed(2) + '%';
+    const leg = document.getElementById('leg-' + sec.key);
+    if (leg) leg.textContent = `${done}/${total}`;
+  });
+
+  const overallPct = dayTotal ? Math.round(totalDone / dayTotal * 100) : 0;
+  const pctEl = document.getElementById('gp-pct');
+  if (pctEl) pctEl.textContent = overallPct + '%';
+}
+
+/* ── RENDER WEEK BAR ── */
+function renderWeekBar() {
+  document.getElementById('week-bar').innerHTML = DAYS.map((day, i) => {
+    const { total, done } = getDayProgress(i);
+    return `<div class="day-tab${i===currentDay?' active':''}${done===total?' done':''}" onclick="switchDay(${i})">
+      ${day}<span class="progress-pill">${done}/${total}</span></div>`;
+  }).join('');
+}
+
+const ARROW = `<svg viewBox="0 0 16 16"><polyline points="4,6 8,10 12,6"/></svg>`;
+
+/* ── RENDER CHECKLIST ── */
+function renderChecklist() {
+  document.getElementById('checklist').innerHTML = TASKS.map((sec, s) => {
+    const { total, done } = getSectionProgress(currentDay, s);
+    const pct = total ? Math.round(done / total * 100) : 0;
+    const isComplete = done === total;
+    return `
+    <div class="section-card${collapsed[s]?' collapsed':''}" id="sc-${s}">
+      <div class="section-header" onclick="toggleSection(${s})">
+        <div class="section-stripe ${sec.stripe}"></div>
+        <div class="section-emoji">${sec.emoji}</div>
+        <div class="section-title">${sec.section}<span class="section-qui">— ${sec.qui}</span></div>
+        <div class="section-meta">
+          <div class="section-minibar-wrap">
+            <span class="section-progress${isComplete?' complete '+sec.completeClass:''}" id="sp-${s}">${done}/${total}</span>
+            <div class="section-minibar">
+              <div class="section-minibar-fill ${sec.fillClass}" id="mb-${s}" style="width:${pct}%"></div>
+            </div>
+          </div>
+          <div class="collapse-arrow">${ARROW}</div>
+        </div>
+      </div>
+      <div class="section-body">
+        <div class="section-divider"></div>
+        ${sec.items.map((item, t) => {
+          const d2 = state[currentDay][s][t];
+          return `<div class="task-row${d2.checked?' checked':''}" id="row-${s}-${t}">
+            <div class="checkbox-wrap ${sec.cbClass}">
+              <input type="checkbox" ${d2.checked?'checked':''} onchange="toggleTask(${s},${t},this)" aria-label="${item}">
+            </div>
+            <div class="task-label">${item}</div>
+            <input type="text" class="initials-input" maxlength="3" placeholder="Init." value="${d2.initials}" onchange="setInitials(${s},${t},this.value)" title="Initiales">
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateSectionUI(s) {
+  const { total, done } = getSectionProgress(currentDay, s);
+  const pct = total ? Math.round(done / total * 100) : 0;
+  const isComplete = done === total;
+  const sp = document.getElementById(`sp-${s}`);
+  const mb = document.getElementById(`mb-${s}`);
+  if (sp) { sp.textContent = `${done}/${total}`; sp.className = 'section-progress' + (isComplete ? ' complete ' + TASKS[s].completeClass : ''); }
+  if (mb) mb.style.width = pct + '%';
+}
+
+function setCollapseBtn(allAreCollapsed) {
+  const icon = document.getElementById('collapse-btn-icon');
+  const label = document.getElementById('collapse-btn-label');
+  if (icon) icon.textContent = allAreCollapsed ? '⊞' : '⊟';
+  if (label) label.textContent = allAreCollapsed ? 'Tout déplier' : 'Tout replier';
+}
+
+function toggleSection(s) {
+  collapsed[s] = !collapsed[s];
+  document.getElementById(`sc-${s}`).classList.toggle('collapsed', collapsed[s]);
+  allCollapsed = collapsed.every(Boolean);
+  setCollapseBtn(allCollapsed);
+  saveState();
+}
+
+function toggleAllSections() {
+  allCollapsed = !allCollapsed;
+  collapsed = collapsed.map(() => allCollapsed);
+  TASKS.forEach((_, s) => { const c = document.getElementById(`sc-${s}`); if(c) c.classList.toggle('collapsed', allCollapsed); });
+  setCollapseBtn(allCollapsed);
+  saveState();
+}
+
+function toggleTask(s, t, el) {
+  state[currentDay][s][t].checked = el.checked;
+  document.getElementById(`row-${s}-${t}`).classList.toggle('checked', el.checked);
+  updateSectionUI(s);
+  renderGlobalProgress();
+  renderWeekBar();
+  saveState();
+}
+
+function setInitials(s, t, val) { state[currentDay][s][t].initials = val.toUpperCase(); saveState(); }
+
+function switchDay(i) {
+  currentDay = i;
+  renderWeekBar(); renderChecklist(); renderGlobalProgress(); setPrintDayInfo();
+}
+
+function resetDay() {
+  document.getElementById('confirm-day-name').textContent = DAYS[currentDay];
+  document.getElementById('confirm-overlay').classList.add('visible');
+}
+
+function closeConfirm() {
+  document.getElementById('confirm-overlay').classList.remove('visible');
+}
+
+function doReset() {
+  closeConfirm();
+  TASKS.forEach((_, s) => TASKS[s].items.forEach((_, t) => { state[currentDay][s][t] = {checked:false, initials:''}; }));
+  saveState();
+  renderChecklist();
+  renderGlobalProgress();
+  renderWeekBar();
+}
+
+document.getElementById('confirm-overlay').addEventListener('click', function(e) {
+  if (e.target === this) closeConfirm();
+});
+
+function setPrintDayInfo() {
+  const a = document.getElementById('print-day-info'), b = document.getElementById('print-date');
+  if(a) a.textContent = DAYS[currentDay];
+  if(b) b.textContent = new Date().toLocaleDateString('fr-FR', {weekday:'long',year:'numeric',month:'long',day:'numeric'});
+}
+
+function init() {
+  loadState();
+  currentDay = getCurrentDayIndex();
+  document.getElementById('week-label').textContent = getWeekLabel();
+  renderWeekBar(); renderChecklist(); renderGlobalProgress(); setPrintDayInfo();
+}
+
+init();
+</script>
+</body>
+</html>
